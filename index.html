@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VTuber 虚拟形象</title>
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script defer src="app.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎭 VTuber 虚拟形象</h1>
+            <p class="subtitle">使用摄像头驱动2D角色表情同步</p>
+        </header>
+
+        <main class="main-content">
+            <!-- 角色显示区域 -->
+            <div class="character-section">
+                <div class="character-container">
+                    <canvas id="characterCanvas" width="500" height="600"></canvas>
+                    <div class="status-indicator" id="statusIndicator">
+                        <span class="status-dot"></span>
+                        <span id="statusText">准备就绪</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 控制面板 -->
+            <div class="control-panel">
+                <!-- 模型加载进度 -->
+                <div class="loading-section" id="loadingSection">
+                    <h3>⏳ 模型加载中</h3>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="progressBar"></div>
+                        <span class="progress-text" id="progressText">0%</span>
+                    </div>
+                    <p class="loading-tip" id="loadingTip">正在加载面部识别模型...</p>
+                </div>
+
+                <!-- 摄像头视频 -->
+                <div class="video-container" id="videoContainer">
+                    <video id="video" autoplay muted playsinline></video>
+                    <div class="video-overlay" id="videoOverlay">
+                        <span>📷 摄像头画面</span>
+                    </div>
+                </div>
+
+                <!-- 控制按钮 -->
+                <div class="button-group">
+                    <button id="startBtn" class="btn btn-primary">
+                        <span class="btn-icon">▶</span>
+                        启动摄像头
+                    </button>
+                    <button id="toggleBtn" class="btn btn-secondary" disabled>
+                        <span class="btn-icon">⏸</span>
+                        暂停跟踪
+                    </button>
+                    <button id="switchCameraBtn" class="btn btn-tertiary" disabled>
+                        <span class="btn-icon">🔄</span>
+                        切换摄像头
+                    </button>
+                </div>
+
+                <!-- 手动控制（降级方案） -->
+                <div class="manual-controls" id="manualControls">
+                    <h3>🎚️ 手动表情控制</h3>
+                    <p class="manual-tip">当摄像头不可用时，可手动调整角色表情</p>
+                    
+                    <div class="slider-group">
+                        <label>
+                            <span class="slider-label">眼睛开合度</span>
+                            <input type="range" id="eyeSlider" min="0" max="100" value="80">
+                            <span class="slider-value" id="eyeValue">80%</span>
+                        </label>
+                    </div>
+
+                    <div class="slider-group">
+                        <label>
+                            <span class="slider-label">嘴巴开合度</span>
+                            <input type="range" id="mouthSlider" min="0" max="100" value="0">
+                            <span class="slider-value" id="mouthValue">0%</span>
+                        </label>
+                    </div>
+
+                    <div class="slider-group">
+                        <label>
+                            <span class="slider-label">眉毛高度</span>
+                            <input type="range" id="browSlider" min="-50" max="50" value="0">
+                            <span class="slider-value" id="browSliderValue">0</span>
+                        </label>
+                    </div>
+
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" id="manualMode">
+                            <span>启用手动模式</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 表情状态显示 -->
+                <div class="expression-panel" id="expressionPanel">
+                    <h3>🎭 当前表情</h3>
+                    <div class="expression-display">
+                        <span class="expression-value" id="expressionValue">😐 中性</span>
+                    </div>
+                    <div class="expression-scores" id="expressionScores">
+                    </div>
+                </div>
+
+                <!-- 头部姿态显示 -->
+                <div class="head-pose-panel" id="headPosePanel">
+                    <h3>🧠 头部姿态</h3>
+                    <div class="pose-grid">
+                        <div class="pose-item">
+                            <span class="pose-label">偏航 Yaw:</span>
+                            <span class="pose-value" id="yawValue">0.0°</span>
+                        </div>
+                        <div class="pose-item">
+                            <span class="pose-label">俯仰 Pitch:</span>
+                            <span class="pose-value" id="pitchValue">0.0°</span>
+                        </div>
+                        <div class="pose-item">
+                            <span class="pose-label">翻滚 Roll:</span>
+                            <span class="pose-value" id="rollValue">0.0°</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 手势识别面板 -->
+                <div class="gesture-panel" id="gesturePanel">
+                    <h3>✋ 当前手势</h3>
+                    <div class="gesture-display">
+                        <span class="gesture-value" id="gestureValue">🖐️ 等待手势...</span>
+                    </div>
+                    <div class="gesture-info" id="gestureInfo">
+                        <div class="gesture-item">
+                            <span class="gesture-label">检测状态:</span>
+                            <span class="gesture-status" id="gestureStatus">未检测</span>
+                        </div>
+                        <div class="gesture-item">
+                            <span class="gesture-label">动作状态:</span>
+                            <span class="action-status" id="actionStatus">无动作</span>
+                        </div>
+                    </div>
+                    <div class="gesture-tips">
+                        <p>支持手势：</p>
+                        <p>🖐️ 抬手 → 角色挥手</p>
+                        <p>🤟 比心 → 发射爱心</p>
+                        <p>👌 OK手势 → 角色点头</p>
+                        <p>✊ 拳头 → 角色握拳</p>
+                    </div>
+                </div>
+
+                <!-- 调试信息 -->
+                <div class="debug-panel" id="debugPanel">
+                    <h3>📊 检测数据</h3>
+                    <div class="debug-grid">
+                        <div class="debug-item">
+                            <span class="debug-label">眼睛EAR:</span>
+                            <span class="debug-value" id="earValue">--</span>
+                        </div>
+                        <div class="debug-item">
+                            <span class="debug-label">嘴巴开合:</span>
+                            <span class="debug-value" id="marValue">--</span>
+                        </div>
+                        <div class="debug-item">
+                            <span class="debug-label">眉毛角度:</span>
+                            <span class="debug-value" id="browValue">--</span>
+                        </div>
+                        <div class="debug-item">
+                            <span class="debug-label">帧率:</span>
+                            <span class="debug-value" id="fpsValue">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>💡 提示：启动摄像头后，眨眼、张嘴、挑眉，角色会同步变化</p>
+        </footer>
+    </div>
+</body>
+</html>
